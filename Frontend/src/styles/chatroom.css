@@ -39,95 +39,91 @@
   height: 300px;
 }
 
-.chatroom-container{
+.chatroom-container {
   display: flex;
-  height: 100vh;
-  width: 100vw;
-  background-color: white;
-  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100vh;
+  background-color: var(--white);
+  padding: 0 clamp(16px, 4vw, 50px);
+  font-family: var(--font-family);
 }
 
-.chatroom-header{
+.chatroom-header {
   display: flex;
-  width: 100vw;
-  height: 12%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 80px;
 }
 
-.chatroom-logo{
-  position: relative;
+.chatroom-logo {
   display: flex;
-  width: 100px;
-  height: 100px;
-  left: 15px;
-  object-fit: contain;
+  width: 70px;
   align-items: center;
 }
 
-.chatroom-title{
+.chatroom-logo img {
+  max-width: 100%;
+}
+
+.chatroom-title,
+.next-btn {
   display: flex;
-  position: relative;
-  left: 35%;
   gap: 10px;
   align-items: center;
 }
 
-.chatroom-remote-screen{
-  display: flex;
+.chatroom-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: 16px;
+  flex: 1;
+}
+
+.chatroom-video {
+  position: relative;
+  min-height: 360px;
+}
+
+.chatroom-remote-screen {
   position: absolute;
+  inset: 0;
   background-color: var(--g5);
-  top: 10%;
-  width: 70%;
-  height: 80%;
   border-radius: 15px;
 }
 
-.next-btn{
-  display: flex;
-  position: relative;
-  left: 60vw;
-  gap: 10px;
-  align-items: center;
-  cursor: pointer;
-}
-
-video{
+.chatroom-video video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   border-radius: 15px;
 }
 
-.chatroom-local-screen{
-  display: flex;
+.chatroom-local-screen {
   position: absolute;
+  bottom: 16px;
+  right: 16px;
+  width: 26%;
+  aspect-ratio: 4 / 3;
   background-color: var(--g4);
-  top: 65%;
-  width: 18%;
-  height: 20%;
-  right: 50px;
   border-radius: 15px;
-  z-index: 1;
 }
 
 button{
   cursor: pointer;
 }
 
-.chatroom-controls{
+.chatroom-controls {
   display: flex;
   gap: 10px;
-  position: absolute;
-  bottom: 0px;
-  width: 100%;
-  height: 10%;
   justify-content: center;
+  padding-bottom: 16px;
 }
 
-.video-toggle-btn,.mic-toggle-btn,.leave-btn,.report-btn{
-  align-self: center;
-  position: relative;
-  bottom: 10px;
-  padding: 20px;
+.video-toggle-btn,.mic-toggle-btn,.leave-btn,.report-btn {
+  padding: 12px;
 }
 
 .video,.mic,.exit,.next,.report{
@@ -139,4 +135,121 @@ button{
 
 .local-video{
   z-index: 3;
+}
+
+.text-chat {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: max(360px, calc(100vh - 150px));
+  min-width: 0;
+  padding: 16px;
+  gap: 12px;
+  color: var(--g0);
+  background: var(--g7);
+  border: 1px solid var(--g5);
+  border-radius: 15px;
+}
+
+.text-chat h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.text-chat-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+.text-chat-messages > button {
+  align-self: center;
+}
+
+.text-chat-own,
+.text-chat-partner {
+  max-width: 85%;
+  border-radius: 12px;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text-chat-own {
+  align-self: flex-end;
+  background: var(--blue);
+}
+
+.text-chat-partner {
+  align-self: flex-start;
+  background: var(--g5);
+}
+
+.text-chat-sender,
+.text-chat small,
+.text-chat-status {
+  color: var(--g1);
+  font-size: 0.8rem;
+}
+
+.text-chat form {
+  display: flex;
+  gap: 8px;
+}
+
+.text-chat input,
+.text-chat button {
+  border: 1px solid var(--g4);
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+}
+
+.text-chat input {
+  flex: 1;
+  min-width: 0;
+  background: var(--white);
+  color: var(--g0);
+}
+
+.text-chat button {
+  background: var(--white);
+  color: var(--g0);
+}
+
+.text-chat form button:enabled {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--white);
+}
+
+.text-chat button:disabled {
+  cursor: default;
+  color: var(--g1);
+}
+
+@media (max-width: 720px) {
+  .chatroom-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chatroom-video {
+    min-height: 0;
+    aspect-ratio: 4 / 3;
+  }
+
+  .text-chat {
+    height: 380px;
+  }
+
+  .chatroom-title h1 {
+    font-size: 1.2rem;
+  }
+
+  .chatroom-logo {
+    width: 45px;
+  }
 }

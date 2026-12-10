@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import io from 'socket.io-client';
+import TextChat from '../components/TextChat';
 import Peer from 'peerjs';
 import axios from 'axios';
 
@@ -10,8 +10,6 @@ const Chatroom = () => {
   const [time, setTime] = useState(0);
   const [videoEnabled, setVideoEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
-  const [messages, setMessages] = useState([]);
-  const [message, setMessage] = useState('');
   const cancelRetry = useRef(false);
   const [loading, setLoading] = useState(true);
 
@@ -36,26 +34,6 @@ const Chatroom = () => {
 
     return () => clearInterval(timer);
   }, []);
-
-  // // Handle incoming chat messages
-  // useEffect(() => {
-  //   socket.on('chatMessage', (message) => {
-  //     setMessages((prevMessages) => [...prevMessages, message]);
-  //   });
-
-  //   return () => {
-  //     socket.off('chatMessage');
-  //   };
-  // }, [socket]);
-
-  // Handle form submission
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (message.trim()) {
-      socket.emit('chatMessage', message);
-      setMessage('');
-    }
-  };
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -107,27 +85,6 @@ const Chatroom = () => {
       }
       return !prev;
     });
-  };
-
-  // Send message
-  const sendMessage = () => {
-    const messageInput = document.getElementById('message-input');
-    const messageText = messageInput.value.trim();
-
-    if (messageText) {
-      setMessages((prevMessages) => [
-        ...prevMessages,
-        { text: messageText, isUser: true },
-      ]);
-      messageInput.value = '';
-    }
-  };
-
-  // Handle enter key press to send message
-  const handleKeyPress = (event) => {
-    if (event.key === 'Enter') {
-      sendMessage();
-    }
   };
 
   //Stun and Turn Servers
@@ -240,9 +197,6 @@ const Chatroom = () => {
   };
 
   useEffect(() => {
-    const socket = io(server, {
-      withCredentials: true,
-    });
     const peer = new Peer(undefined, {
       host: '0.peerjs.com',
       port: 443,
@@ -296,7 +250,6 @@ const Chatroom = () => {
     peerInstance.current = peer;
 
     return () => {
-      socket.close();
       peer.disconnect();
     };
   }, []);
@@ -454,17 +407,16 @@ const Chatroom = () => {
           />
         </div>
       </div>
-      <div className='chatroom-local-screen'>
-        <video
-          className='local-video'
-          ref={localVideoRef}
-          autoPlay
-          muted></video>
-      </div>
-      <div className='chatroom-remote-screen'>
-        <video
-          ref={remoteVideoRef}
-          autoPlay></video>
+      <div className='chatroom-content'>
+        <div className='chatroom-video'>
+          <div className='chatroom-remote-screen'>
+            <video ref={remoteVideoRef} autoPlay></video>
+          </div>
+          <div className='chatroom-local-screen'>
+            <video className='local-video' ref={localVideoRef} autoPlay muted></video>
+          </div>
+        </div>
+        <TextChat server={server} userId={userId} token={localStorage.getItem('token')} />
       </div>
       <Controls />
     </div>
