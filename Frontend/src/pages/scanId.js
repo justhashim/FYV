@@ -1,45 +1,44 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import '../styles/scanId.css';
+import Page from '../components/Page';
 
-const ScanId = () => {
-  const [scanResult, setScanResult] = useState('');
+export default function ScanId() {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
 
-  const handleFileChange = async (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64String = reader.result
-          .replace('data:', '')
-          .replace(/^.+,/, '');
-        try {
-          await axios.post('http://localhost:5000/api/auth/scanid', {
-            idData: base64String,
-          });
-          navigate('/main-screen-off');
-        } catch (error) {
-          console.error('Error processing image:', error);
-          setScanResult('Error processing image. Please try again.');
-        }
-      };
-      reader.readAsDataURL(file);
+  async function handleFileChange(event) {
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+
+    const form = new FormData();
+    form.append('idCard', file);
+    setError('');
+    setBusy(true);
+    try {
+      await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:5000'}/api/auth/scan`, form);
+      navigate('/lobby');
+    } catch {
+      setError('Could not scan this image. Try another photo.');
+      input.value = '';
+    } finally {
+      setBusy(false);
     }
-  };
+  }
 
   return (
-    <div className='container'>
-      <h1>Scan your College ID</h1>
-      <input
-        type='file'
-        accept='image/*'
-        onChange={handleFileChange}
-      />
-      {scanResult && <p>Scanned Data: {scanResult}</p>}
-    </div>
+    <Page title="Scan your college ID">
+      <p>Choose a clear photo of the QR code on your college ID.</p>
+      <div className="field">
+        <label htmlFor="id-card">College ID photo</label>
+        <input id="id-card" type="file" accept="image/*" disabled={busy}
+          onChange={handleFileChange} aria-invalid={Boolean(error)} aria-describedby={error ? 'scan-error' : undefined} />
+        {error && <p className="field-error" role="alert" id="scan-error">{error}</p>}
+        {busy && <p role="status">Scanning…</p>}
+      </div>
+      <Link to="/login">Back to log in</Link>
+    </Page>
   );
-};
-
-export default ScanId;
+}

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import io from 'socket.io-client';
+import Icon from './Icon';
+import '../styles/text-chat.css';
 
 const emptyReceipts = { delivered: 0, read: 0 };
 
-export default function TextChat({ server, userId, token }) {
+export default function TextChat({ server, userId, token, visible = true, headerAction, onIncoming }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [roomId, setRoomId] = useState(null);
@@ -16,6 +18,26 @@ export default function TextChat({ server, userId, token }) {
   const actions = useRef(null);
   const list = useRef(null);
   const anchor = useRef(null);
+  const notifyIncoming = useRef(onIncoming);
+  const wasOffline = useRef(false);
+  const [backOnline, setBackOnline] = useState(false);
+
+  useLayoutEffect(() => {
+    notifyIncoming.current = onIncoming;
+  }, [onIncoming]);
+
+  useEffect(() => {
+    if (!connected) {
+      wasOffline.current = true;
+      setBackOnline(false);
+      return;
+    }
+    if (!wasOffline.current) return;
+    wasOffline.current = false;
+    setBackOnline(true);
+    const timer = setTimeout(() => setBackOnline(false), 2000);
+    return () => clearTimeout(timer);
+  }, [connected]);
 
   useEffect(() => {
     const socket = io(server, { auth: { token }, withCredentials: true, autoConnect: false });
@@ -169,7 +191,9 @@ export default function TextChat({ server, userId, token }) {
     });
     socket.on('chatMessage', ({ roomId: id, message }) => {
       if (session?.id !== id) return;
+      const incoming = message.senderId !== userId && message.seq > lastSeen;
       merge([message]);
+      if (incoming) notifyIncoming.current?.();
       acknowledge();
     });
     for (const event of ['delivered', 'read']) {
@@ -192,6 +216,14 @@ export default function TextChat({ server, userId, token }) {
         stopTyping();
         drain();
         return true;
+      },
+      retry(item) {
+        if (!session || outbox.has(item.id)) return;
+        outbox.set(item.id, item.text);
+        setMessages((previous) => previous.map((message) => (
+          message.id === item.id ? { ...message, failed: false } : message
+        )));
+        drain();
       },
       type(text) {
         if (!text.trim()) {
@@ -248,53 +280,97 @@ export default function TextChat({ server, userId, token }) {
     } else {
       element.scrollTop = element.scrollHeight;
     }
-  }, [messages, typing]);
+  }, [messages, typing, visible]);
 
   const firstSeq = messages[0]?.seq;
+  let lastOwn;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (messages[index].senderId === userId) {
+      lastOwn = messages[index];
+      break;
+    }
+  }
   return (
     <aside className="text-chat" aria-label="Text chat">
-      <h2>Text chat</h2>
-      {error && <div className="text-chat-status" role="status">{error}</div>}
-      {!connected && !error && <div className="text-chat-status" role="status">Reconnecting…</div>}
-      <div className="text-chat-messages" ref={list} role="log" aria-label="Messages" tabIndex={0}>
-        {firstSeq > 1 && (
-          <button type="button" disabled={!ready || loadingHistory} onClick={() => actions.current?.earlier(firstSeq)}>
-            {loadingHistory ? 'Loading…' : 'Load earlier messages'}
-          </button>
+      <header className="text-chat-header">
+        <h2>Text chat</h2>
+        {headerAction}
+      </header>
+      <div className="chat-notices" aria-live="polite">
+        {error && <p className="text-chat-status chat-error">{error}</p>}
+        {!connected && !error && (
+          <p className="text-chat-status">You’re offline. Reconnecting… Messages you send will go out when you’re back.</p>
         )}
-        {messages.map((item) => {
+        {connected && backOnline && <p className="text-chat-status chat-online">Back online</p>}
+      </div>
+      {firstSeq > 1 && (
+        <button className="quiet-button history-button" type="button" disabled={!ready || loadingHistory}
+          onClick={() => actions.current?.earlier(firstSeq)}>
+          {loadingHistory ? 'Loading…' : 'Load earlier messages'}
+        </button>
+      )}
+      <div className="text-chat-messages" ref={list} role="log" aria-label="Messages" tabIndex={0}>
+        {!messages.length && (
+          <p className="chat-empty">Say hi. Messages stay in memory for 10 minutes after the room empties.</p>
+        )}
+        {messages.map((item, index) => {
           const own = item.senderId === userId;
-          let status = 'Sending';
-          if (item.failed) status = 'Failed to send';
-          else if (item.seq <= receipts.read) status = 'Read';
-          else if (item.seq <= receipts.delivered) status = 'Delivered';
-          else if (item.seq) status = 'Sent';
+          const grouped = messages[index - 1]?.senderId === item.senderId;
+          const tail = messages[index + 1]?.senderId !== item.senderId && (own || !typing);
+          const time = item.timestamp
+            ? new Date(item.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+            : '';
+          let status = 'Sending…';
+          let icon = 'outbox';
+          if (item.seq) {
+            status = 'Sent';
+            icon = 'check';
+          }
+          if (item.seq <= receipts.delivered) {
+            status = 'Delivered';
+            icon = 'checks';
+          }
+          if (item.seq <= receipts.read) {
+            status = 'Seen';
+            icon = 'checks';
+          }
+
           return (
-            <div key={item.id} className={own ? 'text-chat-own' : 'text-chat-partner'}>
-              <span className="text-chat-sender">{own ? 'You' : 'Partner'}</span>
-              <div>{item.text}</div>
-              {own && <small>{status}</small>}
+            <div key={item.id} className={`message-row ${own ? 'text-chat-own' : 'text-chat-partner'}${grouped ? ' grouped' : ''}`}>
+              <div className={`message-bubble${tail ? ' tail' : ''}`} tabIndex={0} title={time || undefined}
+                aria-label={`${own ? 'You' : 'Stranger'}: ${item.text}${time ? `, ${time}` : ''}`}>
+                {item.text}
+              </div>
+              {time && <time className="message-time" aria-hidden="true">{time}</time>}
+              {own && (item.failed
+                ? <button className="quiet-button chat-retry" type="button" onClick={() => actions.current?.retry(item)}>Not sent. Retry</button>
+                : item === lastOwn && (
+                  <small className={`message-status${status === 'Seen' ? ' seen' : ''}`}>
+                    <Icon name={icon} />{status}
+                  </small>
+                ))}
             </div>
           );
         })}
+        {typing && (
+          <div className="message-row text-chat-partner" role="status">
+            <span className="sr-only">Stranger is typing</span>
+            <div className="message-bubble tail typing-dots" aria-hidden="true"><span /><span /><span /></div>
+          </div>
+        )}
       </div>
-      {typing && <div className="text-chat-status" role="status">Typing…</div>}
-      <form onSubmit={(event) => {
+      <form className="chat-composer" onSubmit={(event) => {
         event.preventDefault();
         if (draft.trim() && actions.current?.send(draft.trim())) setDraft('');
       }}>
-        <input
-          aria-label="Message"
-          placeholder={roomId ? 'Write a message' : 'Waiting for a match…'}
-          disabled={!roomId}
-          maxLength={2000}
-          value={draft}
+        <input aria-label="Message" placeholder="Message" disabled={!roomId} maxLength={2000} value={draft}
+          aria-describedby={draft.length >= 1800 ? 'chat-count' : undefined}
           onChange={(event) => {
             setDraft(event.target.value);
             actions.current?.type(event.target.value);
-          }}
-        />
-        <button disabled={!roomId || !draft.trim()}>Send</button>
+          }} />
+        <button className="button" disabled={!roomId || !draft.trim()}>Send</button>
+        {draft.length >= 1800 && <small id="chat-count">{draft.length} / 2,000</small>}
       </form>
     </aside>
   );

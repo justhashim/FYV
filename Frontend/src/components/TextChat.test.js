@@ -48,7 +48,8 @@ test('queues a message offline, resyncs and retries it, and updates delivery and
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     act(() => container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(container.textContent).toContain('Queued offlineSending');
+    expect(container.querySelector('.text-chat-own .message-bubble').textContent).toBe('Queued offline');
+    expect(container.querySelector('.text-chat-own .message-status').textContent).toBe('Sending…');
     expect(requests).toHaveLength(0);
 
     act(() => {
@@ -81,21 +82,24 @@ test('queues a message offline, resyncs and retries it, and updates delivery and
       trigger('chatMessage', { roomId: 'match', message: saved });
     });
     expect(container.querySelectorAll('.text-chat-own')).toHaveLength(1);
-    expect(container.textContent).toContain('Queued offlineSent');
+    expect(container.querySelector('.text-chat-own .message-bubble').textContent).toBe('Queued offline');
+    expect(container.querySelector('.text-chat-own .message-status').textContent).toBe('Sent');
     act(() => trigger('delivered', { roomId: 'match', delivered: 3, read: 0 }));
-    expect(container.textContent).toContain('Queued offlineDelivered');
+    expect(container.querySelector('.text-chat-own .message-bubble').textContent).toBe('Queued offline');
+    expect(container.querySelector('.text-chat-own .message-status').textContent).toBe('Delivered');
     act(() => trigger('read', { roomId: 'match', delivered: 3, read: 3 }));
-    expect(container.textContent).toContain('Queued offlineRead');
+    expect(container.querySelector('.text-chat-own .message-bubble').textContent).toBe('Queued offline');
+    expect(container.querySelector('.text-chat-own .message-status').textContent).toBe('Seen');
     expect(container.textContent.indexOf('While you were away')).toBeLessThan(container.textContent.indexOf('Queued offline'));
 
-    const earlier = container.querySelector('.text-chat-messages button');
+    const earlier = container.querySelector('.history-button');
     act(() => earlier.click());
     const page = requests.shift();
     expect(page.event).toBe('chatHistory');
     expect(page.data).toEqual({ roomId: 'match', seq: 2 });
     act(() => page.callback(null, { messages: [{ id: 'earlier', text: 'Earlier', senderId: 'bob', seq: 1 }] }));
     expect(container.textContent.indexOf('Earlier')).toBeLessThan(container.textContent.indexOf('While you were away'));
-    expect(container.querySelector('.text-chat-messages button')).toBeNull();
+    expect(container.querySelector('.history-button')).toBeNull();
   } finally {
     act(() => root.unmount());
     container.remove();

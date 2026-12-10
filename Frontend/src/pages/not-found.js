@@ -1,26 +1,11 @@
-import React from 'react';
+import { Link } from 'react-router-dom';
+import Page from '../components/Page';
 
-import { Helmet } from 'react-helmet';
-
-import '../styles/not-found.css';
-
-const NotFound = (props) => {
+export default function NotFound() {
   return (
-    <div className='not-found-container1'>
-      <Helmet>
-        <title>404 - Not Found</title>
-      </Helmet>
-      <h3>OOPS! PAGE NOT FOUND</h3>
-      <div className='not-found-container2'>
-        <h1 className='not-found-text2'>404</h1>
-      </div>
-      <div className='not-found-container3'>
-        <h2 className='not-found-text3'>
-          WE ARE SORRY, BUT THE PAGE YOU REQUESTED WAS NOT FOUND
-        </h2>
-      </div>
-    </div>
+    <Page title="Page not found">
+      <p>Check the address or return to the homepage.</p>
+      <div className="actions"><Link className="button" to="/">Go home</Link></div>
+    </Page>
   );
-};
-
-export default NotFound;
+}
