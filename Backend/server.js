@@ -1,7 +1,7 @@
 const express = require('express');
 const http = require('http');
 const fs = require('fs');
-const path = require('path');
+const https = require('https');
 const socketIo = require('socket.io');
 const cors = require('cors');
 const bodyParser = require('body-parser');
@@ -11,13 +11,22 @@ const peerRoutes = require('./routes/peerRoutes');
 
 const app = express();
 
-// const options = {
-//   key: fs.readFileSync('./cert.key'), // Server's private key
-//   cert: fs.readFileSync('./cert.crt'), // Server's public certificate
-//   ca: fs.readFileSync('./ca.cert'), // CA certificate for verifying the certificate chain
-// };
+function createServer() {
+  const { SSL_KEY_PATH, SSL_CERT_PATH } = process.env;
+  if (SSL_KEY_PATH && SSL_CERT_PATH) {
+    try {
+      return https.createServer({
+        key: fs.readFileSync(SSL_KEY_PATH),
+        cert: fs.readFileSync(SSL_CERT_PATH),
+      }, app);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  return http.createServer(app);
+}
 
-const server = http.createServer(app);
+const server = createServer();
 const apiUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 // const apiUrl = 'https://192.168.137.1:3000';
 console.log(apiUrl);

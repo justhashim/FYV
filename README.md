@@ -28,6 +28,8 @@ Media goes peer to peer. Each client registers a PeerJS id with the public PeerJ
 # backend (port 5000)
 cd Backend
 npm install
+cp .env.example .env
+# Fill in the Firebase and JWT settings in .env.
 npm run dev
 
 # frontend (port 3000)
@@ -40,7 +42,7 @@ Backend env vars: `PORT`, `FRONTEND_URL`, `JWT_SECRET`, `FIREBASE_PROJECT_ID`, `
 
 Frontend env var: `REACT_APP_API_URL` (defaults to `http://localhost:5000` in some pages, so set it)
 
-There is no `.env.example`. You need your own Firebase project with Firestore.
+Use your own Firebase project with Firestore. The backend defaults to HTTP. To enable HTTPS, set `SSL_KEY_PATH` and `SSL_CERT_PATH` to readable PEM files and use an HTTPS `REACT_APP_API_URL`. If either path is unset or its file is missing, the backend starts with HTTP.
 
 ## Notes
 
