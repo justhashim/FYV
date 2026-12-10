@@ -1,474 +1,346 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import io from 'socket.io-client';
 import Peer from 'peerjs';
 import axios from 'axios';
-
+import TextChat from '../components/TextChat';
+import Icon from '../components/Icon';
+import { LobbyView } from './lobby';
 import '../styles/chatroom.css';
 
-const Chatroom = () => {
-  const [time, setTime] = useState(0);
+const mobileQuery = '(max-width: 959px)';
+
+function Control({ icon, label, off, className = '', children, ...props }) {
+  return (
+    <button type="button" className={`call-control ${className}`} aria-label={label} title={label} {...props}>
+      <Icon name={icon} off={off} />
+      <span className="call-control-label">{label}</span>
+      {children}
+    </button>
+  );
+}
+
+export default function Chatroom() {
   const [videoEnabled, setVideoEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
-  const [messages, setMessages] = useState([]);
-  const [message, setMessage] = useState('');
-  const cancelRetry = useRef(false);
-  const [loading, setLoading] = useState(true);
+  const [matched, setMatched] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null);
+  const [remoteStream, setRemoteStream] = useState(null);
+  const [hasPreview, setHasPreview] = useState(false);
+  const [compactStatus, setCompactStatus] = useState(false);
+  const [mobile, setMobile] = useState(() => window.matchMedia(mobileQuery).matches);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [busy, setBusy] = useState('');
+  const [reporting, setReporting] = useState(false);
+  const [reportError, setReportError] = useState('');
+  const [reportSent, setReportSent] = useState(false);
+  const [error, setError] = useState('');
+  const [announcement, setAnnouncement] = useState('');
 
-  const [peerId, setPeerId] = useState('');
-  const [remoteId, setRemoteId] = useState('');
-  const remoteUserId = useRef();
+  const cancelRetry = useRef(false);
+  const pendingRequest = useRef();
+  const peerInstance = useRef();
+  const activeCall = useRef();
+  const mediaRequest = useRef();
   const localVideoRef = useRef();
   const remoteVideoRef = useRef();
-  const peerInstance = useRef();
+  const controlsState = useRef({ video: true, audio: true });
+  const stage = useRef();
+  const chatButton = useRef();
+  const closeChatButton = useRef();
+  const reportButton = useRef();
+  const reportDialog = useRef();
 
   const userId = localStorage.getItem('userId');
-  const navigate = useNavigate();
-
   const server = process.env.REACT_APP_API_URL;
-  // const server = 'https://192.168.1.3:5000';
+  const navigate = useNavigate();
+  const sheetOpen = mobile && chatOpen;
 
-  // Timer for chat duration
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTime((prevTime) => prevTime + 1);
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
-
-  // // Handle incoming chat messages
-  // useEffect(() => {
-  //   socket.on('chatMessage', (message) => {
-  //     setMessages((prevMessages) => [...prevMessages, message]);
-  //   });
-
-  //   return () => {
-  //     socket.off('chatMessage');
-  //   };
-  // }, [socket]);
-
-  // Handle form submission
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (message.trim()) {
-      socket.emit('chatMessage', message);
-      setMessage('');
-    }
-  };
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTime(time + 1);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  });
-
-  // Format time as HH:MM:SS
-  const formatTime = (seconds) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    return `${h.toString().padStart(2, '0')}:${m
-      .toString()
-      .padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const toggleVideo = () => {
-    setVideoEnabled((prev) => {
-      if (localVideoRef.current.srcObject) {
-        localVideoRef.current.srcObject.getVideoTracks().forEach((track) => {
-          if (prev) {
-            // Stop the track completely to release the camera
-            track.stop();
-          } else {
-            // Re-enable the video stream (if needed, recreate the stream here)
-            track.enabled = true;
-          }
-        });
-      }
-      return !prev;
+  function toggleMedia(kind) {
+    const enabled = !controlsState.current[kind];
+    controlsState.current[kind] = enabled;
+    localVideoRef.current.srcObject?.getTracks().forEach((track) => {
+      if (track.kind === kind) track.enabled = enabled;
     });
-  };
-
-  const toggleMic = () => {
-    setMicEnabled((prev) => {
-      if (localVideoRef.current.srcObject) {
-        localVideoRef.current.srcObject.getAudioTracks().forEach((track) => {
-          if (prev) {
-            // Stop the track completely to release the microphone
-            track.stop();
-          } else {
-            track.enabled = true;
-          }
-        });
-      }
-      return !prev;
-    });
-  };
-
-  // Send message
-  const sendMessage = () => {
-    const messageInput = document.getElementById('message-input');
-    const messageText = messageInput.value.trim();
-
-    if (messageText) {
-      setMessages((prevMessages) => [
-        ...prevMessages,
-        { text: messageText, isUser: true },
-      ]);
-      messageInput.value = '';
+    if (kind === 'video') {
+      setVideoEnabled(enabled);
+      setAnnouncement(enabled ? 'Camera on' : 'Camera off');
+    } else {
+      setMicEnabled(enabled);
+      setAnnouncement(enabled ? 'Microphone on' : 'Microphone muted');
     }
-  };
+  }
 
-  // Handle enter key press to send message
-  const handleKeyPress = (event) => {
-    if (event.key === 'Enter') {
-      sendMessage();
-    }
-  };
-
-  //Stun and Turn Servers
-  const iceConfiguration = {
-    iceServers: [
-      // Google's Public STUN Server
-      {
-        urls: 'stun:stun.l.google.com:19302',
-      },
-      {
-        urls: 'stun:stun1.l.google.com:19302',
-      },
-      {
-        urls: 'stun:stun2.l.google.com:19302',
-      },
-      {
-        urls: 'stun:stun3.l.google.com:19302',
-      },
-      {
-        urls: 'stun:stun4.l.google.com:19302',
-      },
-
-      // Mozilla's Public STUN Server
-      {
-        urls: 'stun:stun.services.mozilla.com',
-      },
-
-      // OpenRelay TURN Server
-      {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-
-      // Twilio's Public STUN Server (optional, for testing)
-      {
-        urls: 'stun:global.stun.twilio.com:3478?transport=udp',
-      },
-
-      // Additional STUN Servers (Community-hosted)
-      {
-        urls: 'stun:stun.stunprotocol.org:3478',
-      },
-      {
-        urls: 'stun:stun.sipnet.net',
-      },
-      {
-        urls: 'stun:stun.ideasip.com',
-      },
-    ],
-  };
-
-  const leaveRoom = async () => {
+  async function leaveRoom() {
+    cancelRetry.current = true;
+    setBusy('leaving');
+    setError('');
+    localVideoRef.current.srcObject?.getTracks().forEach((track) => track.stop());
+    localVideoRef.current.srcObject = null;
+    setHasPreview(false);
+    activeCall.current?.close();
+    setRemoteStream(null);
     try {
-      cancelRetry.current = true;
-      if (localVideoRef.current.srcObject) {
-        localVideoRef.current.srcObject.getVideoTracks().forEach((track) => {
-          track.stop();
-        });
-        localVideoRef.current.srcObject.getAudioTracks().forEach((track) => {
-          track.stop();
-        });
-      }
-      localVideoRef.current = null;
-      remoteVideoRef.current = null;
-      const response = await axios.post(
-        `${server}/api/peer/leaveroom`,
-        { userId, peerId },
-        { headers: { 'Content-Type': 'application/json' } }
-      );
+      await pendingRequest.current?.catch(() => {});
+      await axios.post(`${server}/api/peer/leaveroom`, { userId, peerId: peerInstance.current?.id });
       navigate('/lobby');
-    } catch (e) {
-      console.error('Error leaving room:', e);
+    } catch {
+      setError('Could not leave. Try again.');
+      setBusy('');
     }
-  };
+  }
 
-  const reportUser = async () => {
+  async function reportUser() {
+    setReporting(true);
+    setReportError('');
     try {
-      await axios.post(
-        `${server}/api/auth/report`,
-        { userId: remoteUserId.current },
-        { headers: { 'Content-Type': 'application/json' } }
-      );
-    } catch (e) {
-      console.error('Error reporting user:', e);
+      await axios.post(`${server}/api/auth/report`, { userId: reportTarget });
+      reportDialog.current.close();
+      setReportSent(true);
+    } catch {
+      setReportError('Could not submit the report. Try again.');
+    } finally {
+      setReporting(false);
     }
-  };
+  }
 
-  const startNextCall = async () => {
+  async function startNextCall() {
+    setBusy('next');
+    setError('');
     try {
-      const response = await axios.post(
-        `${server}/api/peer/nextCall`,
-        { userId },
-        { headers: { 'Content-Type': 'application/json' } }
-      );
-      startCall();
-    } catch (e) {
-      console.error('Error starting next call:', e);
+      await axios.post(`${server}/api/peer/nextCall`, { userId });
+      const previous = activeCall.current;
+      activeCall.current = undefined;
+      previous?.close();
+      setRemoteStream(null);
+      setReportTarget(null);
+      setReportSent(false);
+      setUnread(0);
+      await matchAgain.current();
+    } catch {
+      setError('Could not find the next person. Try again.');
+    } finally {
+      setBusy('');
     }
-  };
+  }
 
+  const matchAgain = useRef();
   useEffect(() => {
-    const socket = io(server, {
-      withCredentials: true,
-    });
+    let mounted = true;
+    cancelRetry.current = false;
     const peer = new Peer(undefined, {
       host: '0.peerjs.com',
       port: 443,
       path: '/',
       iceServers: [
-        // Free STUN servers
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun.services.mozilla.com' },
         { urls: 'stun:openrelay.metered.ca:80' },
-
-        // Free TURN servers
-        {
-          urls: 'turn:openrelay.metered.ca:443',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
+        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
       ],
     });
-
-    peer.on(
-      'open',
-      async (id) => {
-        console.log('Connected to PeerJS server with ID:', id);
-        setPeerId(id);
-
-        try {
-          const joinRoom = await axios.post(
-            `${server}/api/peer/joinRoom`,
-            { userId, peerId: id },
-            { headers: { 'Content-Type': 'application/json' } }
-          );
-          startCall();
-        } catch (error) {
-          console.error('Error joining room:', error);
-        }
-      },
-      [peerId]
-    );
-
-    peer.on('call', async (call) => {
-      navigator.mediaDevices
-        .getUserMedia({ video: true, audio: true }) // Get local media (video + audio)
-        .then((mediaStream) => {
-          call.answer(mediaStream); // Answer the call with the local media stream
-          call.on('stream', (remoteStream) => {
-            remoteVideoRef.current.srcObject = remoteStream; // Display remote video
-          });
-        });
-    });
-
     peerInstance.current = peer;
+    const localVideo = localVideoRef.current;
 
-    return () => {
-      socket.close();
-      peer.disconnect();
-    };
-  }, []);
-
-  const startCall = async () => {
-    try {
-      let remoteId = null;
-      console.log('Cancel Retry', cancelRetry.current);
-      // Loop until a matching user is found
-      while (!remoteId) {
-        if (cancelRetry.current) {
-          return;
-        }
-        // Make a request to the server to find a matching user
-        const response = await axios.post(
-          `${server}/api/peer/matchmake`,
-          { userId },
-          { headers: { 'Content-Type': 'application/json' } }
-        );
-
-        remoteId = response.data.remoteId; // Get remoteId from the response
-        remoteUserId.current = response.data.userId;
-
-        // If no match, wait for a few seconds before trying again
-        if (!remoteId && !cancelRetry.current) {
-          console.log('No match found. Retrying...');
-          await new Promise((resolve) => setTimeout(resolve, 5000)); // Wait for 2 seconds before retrying
-        }
-      }
-
-      setLoading(false);
-      setRemoteId(remoteId); // Set the remoteId once a match is found
-      console.log('Found match with remoteId:', remoteId);
-
-      // After a match is found, start the media stream and initiate the call
-      navigator.mediaDevices
-        .getUserMedia({ video: true, audio: true })
-        .then((mediaStream) => {
-          localVideoRef.current.srcObject = mediaStream;
-
-          // Initiate the call with the found remoteId
-          const call = peerInstance.current.call(remoteId, mediaStream);
-
-          call.on('stream', (remoteStream) => {
-            remoteVideoRef.current.srcObject = remoteStream; // Show remote video
+    function localMedia() {
+      if (!mediaRequest.current) {
+        mediaRequest.current = Promise.resolve().then(() =>
+          navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+        ).then((stream) => {
+          if (!mounted || cancelRetry.current) {
+            stream.getTracks().forEach((track) => track.stop());
+            return null;
+          }
+          stream.getTracks().forEach((track) => {
+            track.enabled = controlsState.current[track.kind];
           });
-        })
-        .catch((err) => {
-          console.error('Error accessing media devices:', err);
+          localVideo.srcObject = stream;
+          setHasPreview(true);
+          return stream;
+        }).catch(() => {
+          mediaRequest.current = undefined;
+          if (mounted) setError('Could not access your camera or microphone.');
+          return null;
         });
-    } catch (err) {
-      console.error('Error starting call:', err);
+      }
+      return mediaRequest.current;
     }
-  };
+
+    function watchCall(call) {
+      activeCall.current = call;
+      call.on('stream', (stream) => {
+        if (mounted && !cancelRetry.current && activeCall.current === call) {
+          setMatched(true);
+          setRemoteStream(stream);
+        }
+      });
+      call.on('close', () => {
+        if (mounted && activeCall.current === call) setRemoteStream(null);
+      });
+    }
+
+    async function startCall() {
+      while (mounted && !cancelRetry.current) {
+        pendingRequest.current = axios.post(`${server}/api/peer/matchmake`, { userId });
+        const { data } = await pendingRequest.current;
+        if (!mounted || cancelRetry.current) return;
+        if (!data.remoteId) {
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+          continue;
+        }
+        setMatched(true);
+        setReportTarget(data.userId);
+        const stream = await localMedia();
+        if (stream && mounted && !cancelRetry.current) watchCall(peer.call(data.remoteId, stream));
+        return;
+      }
+    }
+
+    matchAgain.current = startCall;
+    peer.on('open', async (id) => {
+      if (cancelRetry.current) return;
+      try {
+        pendingRequest.current = axios.post(`${server}/api/peer/joinRoom`, { userId, peerId: id });
+        await pendingRequest.current;
+        await startCall();
+      } catch {
+        if (mounted && !cancelRetry.current) setError('Could not start searching. Try again.');
+      }
+    });
+    peer.on('call', async (call) => {
+      const stream = await localMedia();
+      if (!stream || !mounted || cancelRetry.current) return;
+      watchCall(call);
+      call.answer(stream);
+    });
+    peer.on('error', () => {
+      if (mounted && !cancelRetry.current) setError('Could not connect to video. Try again.');
+    });
+    localMedia();
+    return () => {
+      mounted = false;
+      activeCall.current?.close();
+      peer.destroy();
+      localVideo.srcObject?.getTracks().forEach((track) => track.stop());
+      localVideo.srcObject = null;
+      mediaRequest.current = undefined;
+    };
+  }, [server, userId]);
+
+  useLayoutEffect(() => {
+    remoteVideoRef.current.srcObject = remoteStream;
+    setCompactStatus(false);
+    if (!remoteStream) return;
+    const timer = setTimeout(() => setCompactStatus(true), 3000);
+    return () => clearTimeout(timer);
+  }, [remoteStream]);
 
   useEffect(() => {
-    if (micEnabled && videoEnabled) {
-      navigator.mediaDevices
-        .getUserMedia({ video: true, audio: true })
-        .then((mediaStream) => {
-          localVideoRef.current.srcObject = mediaStream;
-        });
-    } else if (!micEnabled && !videoEnabled) {
-      localVideoRef.current.srcObject = null;
-    } else if (!micEnabled) {
-      navigator.mediaDevices
-        .getUserMedia({ video: true, audio: false })
-        .then((mediaStream) => {
-          localVideoRef.current.srcObject = mediaStream;
-        });
-    } else if (!videoEnabled) {
-      navigator.mediaDevices
-        .getUserMedia({ video: false, audio: true })
-        .then((mediaStream) => {
-          localVideoRef.current.srcObject = mediaStream;
-        });
-    }
-  }, [micEnabled, videoEnabled]);
+    const query = window.matchMedia(mobileQuery);
+    const update = () => {
+      setMobile(query.matches);
+      setChatOpen(false);
+      setUnread(0);
+    };
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
 
-  const Controls = () => {
-    return (
-      <div className='chatroom-controls'>
-        <button
-          onClick={toggleVideo}
-          className='video-toggle-btn'
-          aria-label={videoEnabled ? 'Turn off video' : 'Turn on video'}
-          title={videoEnabled ? 'Turn off video' : 'Turn on video'}>
-          <img
-            className='video'
-            src={
-              videoEnabled ? '/external/videoon.svg' : '/external/videooff.svg'
-            }
-            alt={videoEnabled ? 'Video on' : 'Video off'}
-          />
-        </button>
-        <button
-          onClick={toggleMic}
-          className='mic-toggle-btn'>
-          <img
-            className='mic'
-            src={micEnabled ? '/external/micon.svg' : '/external/micoff.svg'}
-            alt={micEnabled ? 'Microphone on' : 'Microphone off'}
-          />
-        </button>
-        <button
-          onClick={leaveRoom}
-          className='leave-btn'>
-          <img
-            className='exit'
-            src='/external/exit.svg'
-            alt='exit button'
-          />
-        </button>
-        {remoteUserId.current && (
-          <button
-            className='report-btn'
-            onClick={reportUser}>
-            <img
-              className='report'
-              src='/external/report.svg'
-              alt='report button'
-            />
-          </button>
-        )}
-      </div>
-    );
-  };
+  useEffect(() => {
+    if (matched) stage.current.focus();
+  }, [matched]);
+
+  useEffect(() => {
+    if (sheetOpen) closeChatButton.current.focus();
+  }, [sheetOpen]);
+
+  function closeChat() {
+    setChatOpen(false);
+    requestAnimationFrame(() => chatButton.current?.focus());
+  }
+
+  function handleSheetKeys(event) {
+    if (!sheetOpen) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeChat();
+    }
+    if (event.key !== 'Tab') return;
+    const items = event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]');
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   return (
-    <div className='chatroom-container'>
-      {/* {loading && (
-        <img
-          className='loading-spinner'
-          src='/external/loading.svg'
-          alt='Loading...'
-        />
-      )} */}
-      <div className='chatroom-header'>
-        <div className='chatroom-logo'>
-          <img
-            className='logo'
-            src='/external/logo.png'
-          />
+    <>
+      {!matched && <LobbyView searching busy={Boolean(busy)} onAction={leaveRoom} error={error} />}
+      <main className="call dark" hidden={!matched} aria-label="Video call">
+        <div className="call-stage" ref={stage} tabIndex={-1} aria-label="Video stage" inert={sheetOpen}>
+          {!remoteStream && <p className="video-placeholder"><Icon name="camera" />Waiting for video…</p>}
+          <video className="remote-video" ref={remoteVideoRef} autoPlay playsInline hidden={!remoteStream} />
+          {remoteStream && (
+            <>
+              <svg className="match-ring" aria-hidden="true">
+                <rect x="2" y="2" rx="18" pathLength="100" />
+              </svg>
+              <span className={`connected-pill${compactStatus ? ' compact' : ''}`}>
+                <span className="online-dot" /><span className={compactStatus ? 'sr-only' : ''}>Connected</span>
+              </span>
+            </>
+          )}
+          <div className="self-view">
+            <video ref={localVideoRef} autoPlay muted playsInline hidden={!videoEnabled || !hasPreview} />
+            {(!videoEnabled || !hasPreview) && <Icon name="camera" off />}
+            <span>You</span>
+          </div>
+          {error && <p className="call-error stage-notice" role="alert">{error}</p>}
+          {!error && reportSent && <p className="stage-notice" role="status">Report submitted.</p>}
+          <div className="call-controls" role="group" aria-label="Call controls">
+            <Control icon="mic" label={micEnabled ? 'Mute mic' : 'Unmute mic'} off={!micEnabled}
+              onClick={() => toggleMedia('audio')} />
+            <Control icon="camera" label={videoEnabled ? 'Turn camera off' : 'Turn camera on'} off={!videoEnabled}
+              onClick={() => toggleMedia('video')} />
+            <Control icon="next" className="next-control" label="Next person" disabled={Boolean(busy)} onClick={startNextCall} />
+            <Control icon="chat" className="chat-control" label={unread ? `Open chat, ${unread} unread` : 'Open chat'}
+              ref={chatButton} aria-controls="call-chat" aria-expanded={sheetOpen}
+              onClick={() => { setChatOpen(true); setUnread(0); }}>
+              {unread > 0 && <span className="unread-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+            </Control>
+            <Control icon="report" className="report-control" label="Report" disabled={!reportTarget || Boolean(busy)} ref={reportButton}
+              onClick={() => { setReportError(''); reportDialog.current.showModal(); }} />
+            <Control icon="leave" className="leave-control" label="Leave call" disabled={Boolean(busy)} onClick={leaveRoom} />
+          </div>
         </div>
-        <div className='chatroom-title'>
-          <h1>CHAT ROOM</h1>
-          <a>{formatTime(time)}</a>
+        {sheetOpen && <div className="chat-scrim" aria-hidden="true" onClick={closeChat} />}
+        <div id="call-chat" className="call-chat" hidden={mobile && !sheetOpen}
+          role={sheetOpen ? 'dialog' : undefined} aria-modal={sheetOpen || undefined}
+          aria-label={sheetOpen ? 'Text chat' : undefined}
+          onKeyDown={handleSheetKeys}>
+          {matched && <TextChat server={server} userId={userId} token={localStorage.getItem('token')}
+            visible={!mobile || sheetOpen}
+            onIncoming={() => { if (mobile && !sheetOpen) setUnread((count) => count + 1); }}
+            headerAction={mobile && <Control icon="close" className="close-chat" label="Close chat"
+              ref={closeChatButton} onClick={closeChat} />} />}
         </div>
-        <div className='next-btn'>
-          <button onClick={startNextCall}>Next Call</button>
-          <img
-            className='next'
-            src='/external/next.svg'
-            alt='next button'
-          />
-        </div>
-      </div>
-      <div className='chatroom-local-screen'>
-        <video
-          className='local-video'
-          ref={localVideoRef}
-          autoPlay
-          muted></video>
-      </div>
-      <div className='chatroom-remote-screen'>
-        <video
-          ref={remoteVideoRef}
-          autoPlay></video>
-      </div>
-      <Controls />
-    </div>
+        <dialog ref={reportDialog} className="report-dialog dark" aria-labelledby="report-title" aria-describedby="report-detail"
+          onClose={() => reportButton.current?.focus()}>
+          <h2 id="report-title">Report this person?</h2>
+          <p id="report-detail">FYV records your report. Starting with the fifth report, FYV records a 15-minute ban on their account.</p>
+          {reportError && <p className="call-error" role="alert">{reportError}</p>}
+          <div className="actions">
+            <button className="button secondary" autoFocus onClick={() => reportDialog.current.close()}>Cancel</button>
+            <button className="button leave-control" disabled={reporting} onClick={reportUser}>{reporting ? 'Reporting…' : 'Report'}</button>
+          </div>
+        </dialog>
+        <div className="sr-only" role="status">{remoteStream ? 'Connected. ' : ''}{announcement}</div>
+      </main>
+    </>
   );
-};
-
-export default Chatroom;
+}

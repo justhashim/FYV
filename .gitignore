@@ -31,3 +31,10 @@ ehthumbs.db
 #Json
 serviceAccountKey.json
 visionAiKey.json
+
+# Local TLS material
+/Backend/ca.key
+/Backend/cert.key
+/Backend/ca.crt
+/Backend/cert.crt
+!/Backend/.env.example

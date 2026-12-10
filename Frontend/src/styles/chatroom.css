@@ -1,142 +1,195 @@
-:root{
-  --black-40: rgba(0, 0, 0, .4);
-  --black-60: rgba(0, 0, 0, .6);
-  --black-80: rgba(0, 0, 0, .8);
-  --black: #000;
-  --darker-gray: #484848;
-  --dark-gray: #626262;
-  --pink: #ffebe4;
-  --blue: #e4f9ff;
-  --green: #e4ffe4;
-  --gray: #e7e7e7;
-  --gray-100: #cdcdd3;
-  --gray-200: #f9f9fa;
-  --g0: #1c2226;
-  --g1: #4f5d69;
-  --g4: #bcc9d2;
-  --g5: #e0e6eb;
-  --g6: #ecf0f4;
-  --g7: #f8fafd;
-  --light-gray: #f2f2f2;
-  --lighter-gray: #f9f9f9;
-  --super-light-gray: #fbfbfb;
-  --white-80: hsla(0, 0%, 100%, .8);
-  --white: #fff;
-  --accent: #1e5af6;
-  --code-family: "IBM Plex Mono", monospace;
-  --font-family: "DM Sans", sans-serif;
+.call {
+  display: flex;
+  gap: 16px;
+  height: 100dvh;
+  padding: 16px;
+}
+.call-stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: var(--panel);
+  background: var(--ink-raised);
+  isolation: isolate;
+}
+.call-stage:focus { outline-offset: -4px; }
+.remote-video,
+.self-view video { width: 100%; height: 100%; object-fit: cover; }
+.remote-video { position: absolute; inset: 0; border-radius: inherit; }
+.video-placeholder { display: grid; justify-items: center; gap: 8px; color: var(--paper); }
+.video-placeholder .icon { width: 32px; height: 32px; color: var(--ink-40); }
+.self-view {
+  position: absolute;
+  z-index: 2;
+  right: 16px;
+  bottom: 96px;
+  width: 22%;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid var(--paper);
+  border-radius: 16px;
+  background: var(--ink);
+}
+.self-view video { position: absolute; inset: 0; transform: scaleX(-1); }
+.self-view > span {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  border-radius: var(--pill);
+  padding: 0 8px;
+  background: var(--ink);
+  font-size: var(--small);
 }
 
-.loading-spinner{
+.call-controls {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
   display: flex;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--ink-40);
+  border-radius: var(--pill);
+  background: var(--ink-raised);
+}
+.call-control {
+  position: relative;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  align-self: center;
+  gap: 4px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 8px;
+  color: var(--paper);
+  background: var(--ink-raised);
+  border: 1px solid transparent;
+  border-radius: var(--pill);
+  font-weight: 700;
+  font-size: var(--small);
+  white-space: nowrap;
+}
+.call-control:hover:not(:disabled), .leave-control:hover:not(:disabled) { outline: 1px solid currentColor; outline-offset: -4px; }
+.call-control:focus-visible:hover:not(:disabled), .leave-control:focus-visible:hover:not(:disabled) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.call-control:disabled { color: var(--ink-40); }
+.next-control { padding-inline: 16px; background: var(--marigold); color: var(--ink); }
+.call-control.next-control:disabled, .call-control.leave-control:disabled { color: var(--ink); background: var(--ink-40); }
+.report-control { color: var(--rose-on-dark); border-color: var(--rose); }
+.report-control:disabled { border-color: var(--ink-40); }
+.leave-control { background: var(--rose-fill); color: var(--ink); }
+.chat-control { display: none; }
+.unread-badge {
   position: absolute;
-  z-index: 5;
-  left: 40vw;
-  width: 300px;
-  height: 300px;
+  top: 0;
+  right: 0;
+  min-width: 20px;
+  padding-inline: 4px;
+  border-radius: var(--pill);
+  background: var(--violet);
+  color: var(--surface);
 }
-
-.chatroom-container{
-  display: flex;
-  height: 100vh;
-  width: 100vw;
-  background-color: white;
-  justify-content: center;
+.call-chat { width: 360px; flex: none; min-height: 0; }
+.call-error { color: var(--rose-on-dark); }
+.stage-notice { position: absolute; z-index: 2; left: 16px; top: 64px; padding: 8px; background: var(--ink); border-radius: var(--input); }
+.report-dialog {
+  width: min(calc(100% - 32px), 416px);
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  border: 1px solid var(--ink-40);
+  border-radius: var(--panel);
+  background: var(--ink-raised);
 }
+.report-dialog h2 { font-size: var(--large); }
+.report-dialog p, .report-dialog .actions { margin-top: 16px; }
+.report-dialog .actions { justify-content: flex-end; }
+.report-dialog::backdrop, .chat-scrim { background: rgb(23 22 43 / .76); }
 
-.chatroom-header{
-  display: flex;
-  width: 100vw;
-  height: 12%;
-}
-
-.chatroom-logo{
-  position: relative;
-  display: flex;
-  width: 100px;
-  height: 100px;
-  left: 15px;
-  object-fit: contain;
-  align-items: center;
-}
-
-.chatroom-title{
-  display: flex;
-  position: relative;
-  left: 35%;
-  gap: 10px;
-  align-items: center;
-}
-
-.chatroom-remote-screen{
-  display: flex;
+.match-ring {
   position: absolute;
-  background-color: var(--g5);
-  top: 10%;
-  width: 70%;
-  height: 80%;
-  border-radius: 15px;
-}
-
-.next-btn{
-  display: flex;
-  position: relative;
-  left: 60vw;
-  gap: 10px;
-  align-items: center;
-  cursor: pointer;
-}
-
-video{
+  z-index: 1;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  border-radius: 15px;
+  fill: none;
+  stroke: var(--marigold);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  opacity: 0;
+  pointer-events: none;
+  animation: match-sweep 700ms ease-out;
 }
-
-.chatroom-local-screen{
-  display: flex;
+.match-ring rect { width: calc(100% - 4px); height: calc(100% - 4px); }
+@keyframes match-sweep {
+  from { opacity: 1; stroke-dashoffset: 100; }
+  76% { opacity: 1; stroke-dashoffset: 0; }
+  to { opacity: 0; stroke-dashoffset: 0; }
+}
+.connected-pill {
   position: absolute;
-  background-color: var(--g4);
-  top: 65%;
-  width: 18%;
-  height: 20%;
-  right: 50px;
-  border-radius: 15px;
-  z-index: 1;
-}
-
-button{
-  cursor: pointer;
-}
-
-.chatroom-controls{
+  z-index: 2;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
   display: flex;
-  gap: 10px;
-  position: absolute;
-  bottom: 0px;
-  width: 100%;
-  height: 10%;
-  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--pill);
+  background: var(--ink);
+  font: 600 var(--body)/1 var(--display);
+  animation: connected-in 180ms ease-out;
+}
+.connected-pill.compact { padding: 8px; }
+.online-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--mint); }
+@keyframes connected-in { from { opacity: 0; } }
+
+@media (max-width: 959px) {
+  .call { padding: 0; }
+  .call-stage { border-radius: 0; }
+  .self-view {
+    width: clamp(88px, 22%, 160px);
+    top: max(16px, env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: auto;
+  }
+  .stage-notice { top: 112px; margin-right: 16px; }
+  .call-controls {
+    position: fixed;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-width: calc(100% - 16px);
+    gap: 2px;
+    padding: 4px;
+  }
+  .call-control-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .chat-control { display: inline-flex; }
+  .next-control { min-width: 60px; padding-inline: 8px; }
+  .chat-scrim { position: fixed; inset: 0; z-index: 4; }
+  .call-chat {
+    position: fixed;
+    z-index: 5;
+    inset: auto 0 0;
+    width: auto;
+    height: 60dvh;
+    background: var(--ink-raised);
+    border-radius: var(--panel) var(--panel) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: chat-open 180ms ease-out;
+  }
+  @keyframes chat-open { from { transform: translateY(100%); } }
 }
 
-.video-toggle-btn,.mic-toggle-btn,.leave-btn,.report-btn{
-  align-self: center;
-  position: relative;
-  bottom: 10px;
-  padding: 20px;
-}
-
-.video,.mic,.exit,.next,.report{
-  width: 25px;
-  height: 25px;
-  object-fit: contain;
-  transition: all 0.3s ease;
-}
-
-.local-video{
-  z-index: 3;
+@media (min-width: 960px) and (max-width: 1120px) {
+  .call-controls .call-control { font-size: var(--small); padding-inline: 6px; }
+  .call-controls .icon { width: 16px; height: 16px; }
 }

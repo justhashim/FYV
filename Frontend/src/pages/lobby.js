@@ -1,112 +1,42 @@
-import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import io from 'socket.io-client';
+import Icon from '../components/Icon';
+import { savedInterests } from '../components/Interests';
 import '../styles/lobby.css';
-import axios from 'axios';
 
-const MainScreenOFF = () => {
-  const navigate = useNavigate();
-  const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:5000';
-  const userId = localStorage.getItem('userId');
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    navigate('/chatroom');
-  };
-
-  const handleSignOut = async (event) => {
-    event.preventDefault();
-    navigate('/login');
-  };
-
-  const getUserDetails = async (event) => {
-    try {
-      const response = await axios.get(`${apiUrl}/api/auth/users/${userId}`);
-      const data = response.data;
-      console.log('User details:', data);
-
-      // Handle user's status update from server
-    } catch (error) {
-      console.error('Error fetching user details:', error);
-    }
-  };
-
-  useEffect(() => {
-    getUserDetails();
-  }, []);
+export function LobbyView({ searching = false, onAction, busy, error }) {
+  const interests = savedInterests(localStorage.getItem('userId'));
 
   return (
-    <div className='lobbyContainer'>
-      <div className='lobbyMainScreenOff'>
-        <div className='lobbySidebar'>
-          <div className='lobbyHeader'>
-            <img
-              src='/external/logo.png'
-              alt='FYV Logo'
-              className='lobbyLogo'
-            />
-          </div>
-          <div className='lobbySettings'>
-            <div className='lobbyMenuItem'>
-              {/* <img
-                src='/external/settings3410-plui.svg'
-                alt='settings'
-                className='lobbySettingsIcon'
-              /> */}
-              <button
-                to='/login'
-                onClick={handleSignOut}
-                className='lobbySignOutButton'>
-                Sign Out
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className='lobbyMain'>
-          <div className='lobbyHeaderSecondary'>
-            <div className='lobbyLeft'>
-              <span className='lobbyLobbyText'>Lobby</span>
-            </div>
-            <div className='lobbyRight'></div>
-          </div>
-          <div className='lobbyContent'>
-            <div className='lobbyVideoStream'>
-              <div className='lobbyFrame'>
-                <div className='lobbyFrameInner'>
-                  <span className='lobbyNoVideoText'>
-                    "Connect with the world, one vibe at a time."
-                  </span>
-                </div>
-              </div>
-              <button
-                onClick={handleSubmit}
-                className='lobbyJoinButton'>
-                <div className='lobbyMessage'>
-                  <span className='lobbyJoinText'>JOIN A NEW ROOM</span>
-                </div>
-              </button>
-              <div className='lobbyControls'>
-                <div className='lobbyMiddle'></div>
-                <div className='lobbyWrapper'></div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className='lobbyProfileLink'>
-          <Link
-            to='/profilesetting'
-            className='lobbyProfileImage'>
-            <img
-              src='/external/profile.svg'
-              alt='profile'
-              className='lobbyProfileImage'
-            />
-          </Link>
-        </div>
+    <main className="lobby dark">
+      <header className="lobby-header">
+        <span className="wordmark">FYV</span>
+        {!searching && (
+          <nav aria-label="Account">
+            <Link to="/profilesetting">Profile settings</Link>
+            <Link to="/login">Sign out</Link>
+          </nav>
+        )}
+      </header>
+      <div className="lobby-content">
+        {searching && <div className="search-ring" aria-hidden="true" />}
+        <h1>Ready when you are</h1>
+        {interests.length > 0 && (
+          <ul className="chips" aria-label="Your interests">
+            {interests.map((interest) => <li className="chip" key={interest}>{interest}</li>)}
+          </ul>
+        )}
+        <button className="button lobby-action" disabled={busy} onClick={onAction}>
+          {searching ? 'Searching… Cancel' : 'Find someone'}
+        </button>
+        {searching && <span className="sr-only" role="status">Searching for a student</span>}
+        {error && <p className="call-error" role="alert">{error}</p>}
+        <p className="lobby-safety"><Icon name="shield" /> Be kind. You can skip or report anyone at any time.</p>
       </div>
-    </div>
+    </main>
   );
-};
+}
 
-export default MainScreenOFF;
+export default function Lobby() {
+  const navigate = useNavigate();
+  return <LobbyView onAction={() => navigate('/chatroom')} />;
+}
