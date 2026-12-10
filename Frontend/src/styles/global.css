@@ -130,7 +130,7 @@ fieldset legend { margin-bottom: 8px; }
   color: var(--ink);
 }
 .chip .icon { width: 14px; height: 14px; }
-.chip[aria-pressed=false] .icon { visibility: hidden; }
+.chip[aria-pressed=false] .icon { display: none; }
 .chip[aria-pressed=true] { background: var(--violet); border-color: var(--violet); color: var(--surface); }
 .dark .chip { background: var(--ink-raised); color: var(--paper); }
 
